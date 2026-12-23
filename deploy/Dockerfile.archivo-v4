@@ -1,0 +1,5 @@
+FROM vota-kairos-app:20261223-3
+COPY app/ /var/www/html/app/
+COPY config/ /var/www/html/config/
+COPY resources/views/ /var/www/html/resources/views/
+COPY routes/ /var/www/html/routes/

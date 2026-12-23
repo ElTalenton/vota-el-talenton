@@ -32,7 +32,7 @@ final readonly class SubmitEventRegistration
         string $sessionBinding,
         string $honeypot,
     ): SubmitRegistrationResult {
-        if (config('app.vota_archive_closed')) {
+        if (config('app.vota_archive_closed') || config('app.vota_results_read_only')) {
             return new SubmitRegistrationResult(SubmitRegistrationStatus::Closed);
         }
 

@@ -45,6 +45,8 @@ return [
 
     'vota_archive_closed' => (bool) env('VOTA_ARCHIVE_CLOSED', env('APP_ENV', 'production') === 'production'),
 
+    'vota_results_read_only' => (bool) env('VOTA_RESULTS_READ_ONLY', false),
+
     /*
     |--------------------------------------------------------------------------
     | Application URL

@@ -22,9 +22,11 @@
                     <flux:sidebar.item icon="home" :href="route('admin.dashboard')" :current="request()->routeIs('admin.dashboard')" wire:navigate>
                         {{ __('Dashboard') }}
                     </flux:sidebar.item>
-                    <flux:sidebar.item icon="user-group" :href="route('admin.registrations')" :current="request()->routeIs('admin.registrations')" wire:navigate>
-                        {{ __('Inscripciones') }}
-                    </flux:sidebar.item>
+                    @unless (config('app.vota_results_read_only'))
+                        <flux:sidebar.item icon="user-group" :href="route('admin.registrations')" :current="request()->routeIs('admin.registrations')" wire:navigate>
+                            {{ __('Inscripciones') }}
+                        </flux:sidebar.item>
+                    @endunless
                 </flux:sidebar.group>
             </flux:sidebar.nav>
 
@@ -74,13 +76,14 @@
 
                     <flux:menu.separator />
 
-                    <flux:menu.radio.group>
-                        <flux:menu.item :href="route('profile.edit')" icon="cog" wire:navigate>
-                            {{ __('Settings') }}
-                        </flux:menu.item>
-                    </flux:menu.radio.group>
-
-                    <flux:menu.separator />
+                    @unless (config('app.vota_results_read_only'))
+                        <flux:menu.radio.group>
+                            <flux:menu.item :href="route('profile.edit')" icon="cog" wire:navigate>
+                                {{ __('Settings') }}
+                            </flux:menu.item>
+                        </flux:menu.radio.group>
+                        <flux:menu.separator />
+                    @endunless
 
                     <form method="POST" action="{{ route('logout') }}" class="w-full">
                         @csrf

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Models\VotingWindow;
+use App\Voting\Admin\ArchivedResultsUnavailable;
 use App\Voting\Admin\VotingMetricsRepository;
 use App\Voting\Verification\SecurityEventRecorder;
 use Illuminate\Support\Facades\Gate;
@@ -27,12 +28,19 @@ final class VoteExportController extends Controller
             abort(403);
         }
 
-        $snapshot = $this->metrics->snapshot();
-        $window = VotingWindow::query()
-            ->whereKey($snapshot->windowId)
-            ->where('event_key', (string) config('voting.window.event_key'))
-            ->sole();
-        $this->events->recordVoteExported($window, $actor->id);
+        try {
+            $snapshot = $this->metrics->snapshot();
+        } catch (ArchivedResultsUnavailable $exception) {
+            abort(409, $exception->getMessage());
+        }
+
+        if (! config('app.vota_results_read_only')) {
+            $window = VotingWindow::query()
+                ->whereKey($snapshot->windowId)
+                ->where('event_key', (string) config('voting.window.event_key'))
+                ->sole();
+            $this->events->recordVoteExported($window, $actor->id);
+        }
         $rows = [];
 
         foreach ($snapshot->projects as $project) {

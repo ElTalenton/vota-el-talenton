@@ -167,6 +167,8 @@ class VotePage extends Component
         RequestVerificationCode $requestCode,
         EmailNormalizer $normalizer,
     ): void {
+        abort_if(config('app.vota_results_read_only'), 403);
+
         if ($this->restoreTerminalVote()) {
             return;
         }
@@ -287,6 +289,8 @@ class VotePage extends Component
         RequestVerificationCode $requestCode,
         NeutralVerificationControls $neutralControls,
     ): void {
+        abort_if(config('app.vota_results_read_only'), 403);
+
         if ($this->restoreTerminalVote()) {
             return;
         }
@@ -425,6 +429,8 @@ class VotePage extends Component
         VerifyVotingCode $verifyCode,
         NeutralVerificationControls $neutralControls,
     ): void {
+        abort_if(config('app.vota_results_read_only'), 403);
+
         if ($this->restoreTerminalVote()) {
             return;
         }
@@ -540,6 +546,8 @@ class VotePage extends Component
 
     public function confirmVote(CastVote $castVote): void
     {
+        abort_if(config('app.vota_results_read_only'), 403);
+
         if ($this->restoreTerminalVote()) {
             return;
         }
@@ -915,6 +923,12 @@ class VotePage extends Component
 
     private function abandonFlow(): void
     {
+        if (config('app.vota_results_read_only')) {
+            session()->forget($this->context()->flowSessionKey());
+
+            return;
+        }
+
         $flow = $this->sessionFlow();
 
         if (($flow['decoy'] ?? false) === true && is_string($flow['decoy_id'] ?? null)) {

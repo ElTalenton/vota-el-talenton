@@ -19,11 +19,12 @@ final readonly class VotingMetricsSnapshot
         public int $totalValidVotes,
         public array $projects,
         public ?CarbonImmutable $lastVoteAtUtc,
-        public int $verificationRequests,
-        public int $verificationFailures,
-        public int $rateLimitedEvents,
+        public ?int $verificationRequests,
+        public ?int $verificationFailures,
+        public ?int $rateLimitedEvents,
         public null $flaggedEvents,
-        public CarbonImmutable $operationalPeriodStartsAtUtc,
+        public ?CarbonImmutable $operationalPeriodStartsAtUtc,
         public CarbonImmutable $capturedAtUtc,
+        public ?CarbonImmutable $publishedAtUtc = null,
     ) {}
 }

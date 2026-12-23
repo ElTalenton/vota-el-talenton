@@ -18,7 +18,7 @@ Route::view('/aviso-legal', 'pages.legal.notice')->name('legal.notice');
 Route::view('/politica-privacidad', 'pages.legal.privacy')->name('legal.privacy');
 Route::view('/politica-cookies', 'pages.legal.cookies')->name('legal.cookies');
 
-Route::middleware(['auth', 'can:access-admin', BetaResponseHeaders::class])
+Route::middleware(['auth', 'can:operate-voting', BetaResponseHeaders::class])
     ->prefix('beta')
     ->name('beta.')
     ->group(function (): void {
@@ -33,11 +33,11 @@ Route::middleware(['auth', 'can:access-admin'])
     ->group(function (): void {
         Route::get('/', Dashboard::class)->name('dashboard');
         Route::get('/beta', BetaDashboard::class)
-            ->middleware(BetaResponseHeaders::class)
+            ->middleware(['can:operate-voting', BetaResponseHeaders::class])
             ->name('beta');
-        Route::get('/inscripciones', RegistrationsPanel::class)->name('registrations');
+        Route::get('/inscripciones', RegistrationsPanel::class)->middleware('can:operate-voting')->name('registrations');
         Route::post('/votos/exportar', VoteExportController::class)->name('votes.export');
-        Route::post('/inscripciones/exportar', RegistrationExportController::class)->name('registrations.export');
+        Route::post('/inscripciones/exportar', RegistrationExportController::class)->middleware('can:operate-voting')->name('registrations.export');
     });
 
 require __DIR__.'/settings.php';

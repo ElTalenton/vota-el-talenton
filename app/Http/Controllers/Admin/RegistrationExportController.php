@@ -13,7 +13,7 @@ final class RegistrationExportController extends Controller
 {
     public function __invoke(): StreamedResponse
     {
-        Gate::authorize('access-admin');
+        Gate::authorize('operate-voting');
 
         $exportedAt = CarbonImmutable::now('UTC');
         $rows = EventRegistration::query()

@@ -42,7 +42,7 @@ class EventRegistrationForm extends Component
 
     public function submit(SubmitEventRegistration $action, BotChallenge $botChallenge): void
     {
-        abort_if(config('app.vota_archive_closed'), 403);
+        abort_if(config('app.vota_archive_closed') || config('app.vota_results_read_only'), 403);
 
         if ($this->registered) {
             return;

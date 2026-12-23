@@ -24,7 +24,7 @@ class VotingWindowForm extends Component
 
     public function mount(CanaryLocalDateTime $dateTime): void
     {
-        Gate::authorize('access-admin');
+        Gate::authorize('operate-voting');
 
         try {
             $window = VotingWindow::query()
@@ -40,7 +40,7 @@ class VotingWindowForm extends Component
 
     public function save(UpdateVotingWindow $action, CanaryLocalDateTime $dateTime): void
     {
-        Gate::authorize('access-admin');
+        Gate::authorize('operate-voting');
         $this->statusMessage = null;
         $this->saveError = null;
 
@@ -76,7 +76,7 @@ class VotingWindowForm extends Component
 
     public function render(): View
     {
-        Gate::authorize('access-admin');
+        Gate::authorize('operate-voting');
 
         return view('livewire.admin.voting-window-form');
     }

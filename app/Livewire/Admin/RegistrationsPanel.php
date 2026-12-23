@@ -22,24 +22,24 @@ class RegistrationsPanel extends Component
 
     public function mount(): void
     {
-        Gate::authorize('access-admin');
+        Gate::authorize('operate-voting');
     }
 
     public function updatedSearch(): void
     {
-        Gate::authorize('access-admin');
+        Gate::authorize('operate-voting');
     }
 
     public function deleteRegistration(int $id): void
     {
-        Gate::authorize('access-admin');
+        Gate::authorize('operate-voting');
 
         $this->query()->where('id', $id)->delete();
     }
 
     public function render(): View
     {
-        Gate::authorize('access-admin');
+        Gate::authorize('operate-voting');
 
         try {
             $allRegistrations = $this->query()->get();

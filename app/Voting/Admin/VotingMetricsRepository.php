@@ -2,7 +2,10 @@
 
 namespace App\Voting\Admin;
 
+use App\Enums\PopularVoteResultStatus;
 use App\Enums\SecurityEventType;
+use App\Enums\VotingWindowStatus;
+use App\Models\PopularVoteResult;
 use App\Models\VotingWindow;
 use App\Voting\Window\VotingWindowService;
 use Carbon\CarbonImmutable;
@@ -26,6 +29,11 @@ class VotingMetricsRepository
         $capturedAtUtc = $capturedAt instanceof CarbonInterface
             ? CarbonImmutable::instance($capturedAt)->utc()
             : CarbonImmutable::now('UTC');
+
+        if (config('app.vota_results_read_only')) {
+            return $this->archivedSnapshot($eventKey, $capturedAtUtc);
+        }
+
         $window = VotingWindow::query()
             ->where('event_key', $eventKey)
             ->sole();
@@ -123,6 +131,89 @@ class VotingMetricsRepository
         );
     }
 
+    private function archivedSnapshot(string $eventKey, CarbonImmutable $capturedAtUtc): VotingMetricsSnapshot
+    {
+        if ($eventKey !== config('voting.window.event_key')) {
+            throw new ArchivedResultsUnavailable(ArchivedResultsUnavailable::MESSAGE);
+        }
+
+        $window = VotingWindow::query()->where('event_key', $eventKey)->first();
+
+        if (! $window instanceof VotingWindow
+            || $this->windowService->status($window, $capturedAtUtc) !== VotingWindowStatus::Closed) {
+            throw new ArchivedResultsUnavailable(ArchivedResultsUnavailable::MESSAGE);
+        }
+
+        $result = PopularVoteResult::query()
+            ->where('voting_window_id', $window->id)
+            ->where('status', PopularVoteResultStatus::Decided->value)
+            ->where('is_published', true)
+            ->first();
+
+        if (! $result instanceof PopularVoteResult || $result->published_at === null
+            || $result->winner_project_id === null || $result->total_valid_votes <= 0) {
+            throw new ArchivedResultsUnavailable(ArchivedResultsUnavailable::MESSAGE);
+        }
+
+        /** @var Collection<int, object{project_id: int|string, display_order: int|string, project_name: string, team_name: string, island: string, is_published: bool|int|string, valid_votes: int|string}> $rows */
+        $rows = DB::table('popular_vote_result_entries as entries')
+            ->join('projects', 'projects.id', '=', 'entries.project_id')
+            ->where('entries.popular_vote_result_id', $result->id)
+            ->orderByDesc('entries.vote_count')
+            ->orderBy('projects.display_order')
+            ->orderBy('entries.project_id')
+            ->get([
+                'entries.project_id',
+                'projects.display_order',
+                'entries.project_name_snapshot as project_name',
+                'entries.team_name_snapshot as team_name',
+                'entries.island_snapshot as island',
+                'projects.is_published',
+                'entries.vote_count as valid_votes',
+            ]);
+
+        if ($rows->isEmpty()
+            || $rows->sum(fn (object $row): int => (int) $row->valid_votes) !== $result->total_valid_votes
+            || $rows->contains(fn (object $row): bool => (int) $row->valid_votes < 0)
+            || ! $rows->contains(fn (object $row): bool => (int) $row->project_id === $result->winner_project_id)) {
+            throw new ArchivedResultsUnavailable(ArchivedResultsUnavailable::MESSAGE);
+        }
+
+        $percentageTenths = $this->allocatePercentageTenths($rows->all(), $result->total_valid_votes);
+        $projects = [];
+
+        foreach ($rows as $index => $row) {
+            $projects[] = new VotingProjectMetric(
+                projectId: (int) $row->project_id,
+                displayOrder: $index + 1,
+                projectName: $row->project_name,
+                teamName: $row->team_name,
+                island: $row->island,
+                isPublished: (bool) $row->is_published,
+                validVotes: (int) $row->valid_votes,
+                percentageTenths: $percentageTenths[$index],
+            );
+        }
+
+        return new VotingMetricsSnapshot(
+            windowId: $window->id,
+            windowStatus: VotingWindowStatus::Closed,
+            opensAtUtc: $window->opens_at === null ? null : CarbonImmutable::instance($window->opens_at)->utc(),
+            closesAtUtc: $result->window_closed_at->utc(),
+            timezone: $window->timezone,
+            totalValidVotes: $result->total_valid_votes,
+            projects: $projects,
+            lastVoteAtUtc: null,
+            verificationRequests: null,
+            verificationFailures: null,
+            rateLimitedEvents: null,
+            flaggedEvents: null,
+            operationalPeriodStartsAtUtc: null,
+            capturedAtUtc: $capturedAtUtc,
+            publishedAtUtc: $result->published_at->utc(),
+        );
+    }
+
     private function databaseTimestampBoundary(CarbonImmutable $instant): string
     {
         if (DB::connection()->getDriverName() === 'sqlite') {
@@ -133,7 +224,7 @@ class VotingMetricsRepository
     }
 
     /**
-     * @param  array<int, object{project_id: int|string, display_order: int|string, project_name: string, team_name: string, island: string, is_published: bool|int|string, valid_votes: int|string, last_vote_at: string|null}>  $rows
+     * @param  array<int, object{project_id: int|string, display_order: int|string, valid_votes: int|string}>  $rows
      * @return list<int>
      */
     private function allocatePercentageTenths(array $rows, int $totalValidVotes): array

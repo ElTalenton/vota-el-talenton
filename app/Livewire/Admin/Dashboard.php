@@ -9,6 +9,7 @@ use App\Models\PopularVoteResult;
 use App\Models\Project;
 use App\Models\User;
 use App\Models\VotingWindow;
+use App\Voting\Admin\ArchivedResultsUnavailable;
 use App\Voting\Admin\VotingMetricsRepository;
 use App\Voting\Admin\VotingMetricsSnapshot;
 use App\Voting\Context\VotingContext;
@@ -26,12 +27,14 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Throwable;
 
 #[Layout('layouts.app', ['title' => 'Administración | El Talentón 2026'])]
 class Dashboard extends Component
 {
+    #[Locked]
     public bool $isBeta = false;
 
     /**
@@ -45,8 +48,10 @@ class Dashboard extends Component
      *     is_published: bool
      * }>
      */
+    #[Locked]
     public array $projectRows = [];
 
+    #[Locked]
     public ?int $validVotes = null;
 
     public string $windowStatus = VotingWindowStatus::TemporaryError->value;
@@ -67,11 +72,11 @@ class Dashboard extends Component
 
     public ?string $lastVoteAtCanary = null;
 
-    public int $verificationRequests = 0;
+    public ?int $verificationRequests = null;
 
-    public int $verificationFailures = 0;
+    public ?int $verificationFailures = null;
 
-    public int $rateLimitedEvents = 0;
+    public ?int $rateLimitedEvents = null;
 
     public ?int $flaggedEvents = null;
 
@@ -120,25 +125,37 @@ class Dashboard extends Component
 
     public function mount(VotingMetricsRepository $metrics): void
     {
-        Gate::authorize('access-admin');
         $this->isBeta = $this->context()->isBeta();
         $this->refresh($metrics);
-        $this->refreshResults();
     }
 
     public function refresh(VotingMetricsRepository $metrics): void
     {
-        Gate::authorize('access-admin');
+        $this->authorizePanelAccess();
 
         try {
             $snapshot = $this->isBeta
                 ? $metrics->snapshotForEvent($this->context()->eventKey)
                 : $metrics->snapshot();
+        } catch (ArchivedResultsUnavailable $exception) {
+            $this->validVotes = null;
+            $this->projectRows = [];
+            $this->dataState = 'unavailable';
+            $this->freshness = 'unavailable';
+            $this->refreshError = $exception->getMessage();
+
+            return;
         } catch (Throwable $exception) {
             report($exception);
-            $this->refreshError = $this->freshness === 'fresh' || $this->freshness === 'stale'
-                ? 'No se han podido actualizar los datos privados. Se conserva el último snapshot disponible.'
-                : 'No se han podido cargar los datos privados. Inténtalo de nuevo.';
+            if (config('app.vota_results_read_only')) {
+                $this->validVotes = null;
+                $this->projectRows = [];
+                $this->refreshError = ArchivedResultsUnavailable::MESSAGE;
+            } else {
+                $this->refreshError = $this->freshness === 'fresh' || $this->freshness === 'stale'
+                    ? 'No se han podido actualizar los datos privados. Se conserva el último snapshot disponible.'
+                    : 'No se han podido cargar los datos privados. Inténtalo de nuevo.';
+            }
             $this->freshness = $this->validVotes === null ? 'unavailable' : 'stale';
 
             if ($this->validVotes === null) {
@@ -161,7 +178,7 @@ class Dashboard extends Component
 
     public function calculatePopularResult(CalculatePopularVoteResult $action): void
     {
-        Gate::authorize('access-admin');
+        Gate::authorize('operate-voting');
         $this->resetResultFeedback();
 
         if (! $this->resultSchemaAvailable) {
@@ -189,7 +206,7 @@ class Dashboard extends Component
 
     public function publishPopularResult(PublishPopularVoteResult $action): void
     {
-        Gate::authorize('access-admin');
+        Gate::authorize('operate-voting');
         $this->resetResultFeedback();
 
         if (! $this->resultSchemaAvailable) {
@@ -214,7 +231,7 @@ class Dashboard extends Component
 
     public function unpublishPopularResult(UnpublishPopularVoteResult $action): void
     {
-        Gate::authorize('access-admin');
+        Gate::authorize('operate-voting');
         $this->resetResultFeedback();
 
         if (! $this->resultSchemaAvailable) {
@@ -236,7 +253,7 @@ class Dashboard extends Component
 
     public function publishFinalWinner(PublishFinalEventResult $action): void
     {
-        Gate::authorize('access-admin');
+        Gate::authorize('operate-voting');
         $this->resetResultFeedback();
 
         if (! $this->finalResultSchemaAvailable) {
@@ -275,7 +292,7 @@ class Dashboard extends Component
 
     public function unpublishFinalWinner(UnpublishFinalEventResult $action): void
     {
-        Gate::authorize('access-admin');
+        Gate::authorize('operate-voting');
         $this->resetResultFeedback();
 
         if (! $this->finalResultSchemaAvailable) {
@@ -300,9 +317,11 @@ class Dashboard extends Component
 
     public function render(): View
     {
-        Gate::authorize('access-admin');
+        $this->authorizePanelAccess();
 
-        return view('livewire.admin.dashboard');
+        return view(config('app.vota_results_read_only')
+            ? 'livewire.admin.archived-results'
+            : 'livewire.admin.dashboard');
     }
 
     private function applySnapshot(VotingMetricsSnapshot $snapshot): void
@@ -338,11 +357,34 @@ class Dashboard extends Component
         $this->flaggedEvents = $snapshot->flaggedEvents;
         $this->lastUpdatedAt = $snapshot->capturedAtUtc->toIso8601String();
         $this->lastUpdatedAtCanary = $this->formatCanary($snapshot->capturedAtUtc);
+        $this->popularPublishedAtCanary = $this->formatCanary($snapshot->publishedAtUtc);
         $this->refreshError = null;
     }
 
     private function refreshResults(): void
     {
+        if (config('app.vota_results_read_only')) {
+            $this->finalWinnerName = null;
+            $this->finalWinnerTeam = null;
+            $this->finalWinnerIsland = null;
+
+            if (Schema::hasTable('final_event_results')) {
+                $final = FinalEventResult::query()
+                    ->where('event_key', (string) config('voting.window.event_key'))
+                    ->where('is_published', true)
+                    ->whereNotNull('published_at')
+                    ->first();
+
+                if ($final instanceof FinalEventResult) {
+                    $this->finalWinnerName = $final->project_name_snapshot;
+                    $this->finalWinnerTeam = $final->team_name_snapshot;
+                    $this->finalWinnerIsland = $final->island_snapshot;
+                }
+            }
+
+            return;
+        }
+
         $this->resultSchemaAvailable = Schema::hasTable('popular_vote_results');
         $this->finalResultSchemaAvailable = Schema::hasTable('final_event_results');
         $this->popularResultStatus = null;
@@ -425,6 +467,11 @@ class Dashboard extends Component
     protected function context(): VotingContext
     {
         return VotingContext::real();
+    }
+
+    private function authorizePanelAccess(): void
+    {
+        Gate::authorize($this->context()->isBeta() ? 'operate-voting' : 'access-admin');
     }
 
     private function currentPopularResult(): PopularVoteResult

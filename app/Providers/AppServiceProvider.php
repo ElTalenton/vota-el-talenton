@@ -39,6 +39,8 @@ class AppServiceProvider extends ServiceProvider
         $this->configureDefaults();
 
         Gate::define('access-admin', fn (User $user): bool => $user->is_admin === true);
+        Gate::define('operate-voting', fn (User $user): bool => $user->is_admin === true && ! config('app.vota_results_read_only'));
+        Gate::define('edit-account-settings', fn (User $user): bool => ! config('app.vota_results_read_only'));
     }
 
     /**

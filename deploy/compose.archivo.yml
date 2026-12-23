@@ -17,7 +17,7 @@ services:
       retries: 6
 
   el_talenton_php_fpm:
-    image: vota-kairos-app:20261223-3
+    image: vota-kairos-app:20261223-4
     pull_policy: never
     restart: unless-stopped
     depends_on:
@@ -48,6 +48,7 @@ services:
       REGISTRATION_IDENTITY_KEY: ${SERVICE_PASSWORD_REGISTRATION:?Configurar en el gestor de secretos}
       VOTA_RELEVO_DEMO: "false"
       VOTA_ARCHIVE_CLOSED: "true"
+      VOTA_RESULTS_READ_ONLY: "true"
     healthcheck:
       test: ["CMD", "php-fpm", "-t"]
       interval: 15s
