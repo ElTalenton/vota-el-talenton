@@ -1,0 +1,28 @@
+http:
+  routers:
+    vota-archivo-http:
+      rule: "Host(`votaeltalenton.com`) || Host(`www.votaeltalenton.com`)"
+      entryPoints: [http]
+      middlewares: [vota-canonico]
+      service: vota-archivo
+    vota-archivo-https:
+      rule: "Host(`votaeltalenton.com`) || Host(`www.votaeltalenton.com`)"
+      entryPoints: [https]
+      tls:
+        certResolver: letsencrypt
+        domains:
+          - main: votaeltalenton.com
+            sans: [www.votaeltalenton.com]
+      middlewares: [vota-canonico]
+      service: vota-archivo
+  middlewares:
+    vota-canonico:
+      redirectRegex:
+        regex: '^https?://www\.votaeltalenton\.com(?::[0-9]+)?/(.*)$|^http://votaeltalenton\.com(?::[0-9]+)?/(.*)$'
+        replacement: 'https://votaeltalenton.com/${1}${2}'
+        permanent: true
+  services:
+    vota-archivo:
+      loadBalancer:
+        servers:
+          - url: "http://web-VOTAUUID:80"

@@ -1,0 +1,71 @@
+# Plantilla de referencia para Coolify. No crea el enrutamiento público ni
+# migra/importa datos. Las variables SERVICE_* se resuelven fuera del repo.
+services:
+  database:
+    image: postgres:17.9-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: vota_owner
+      POSTGRES_DB: el_talenton_kairos_2026
+      POSTGRES_PASSWORD: ${SERVICE_PASSWORD_POSTGRES:?Configurar en el gestor de secretos}
+    volumes:
+      - vota-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "vota_owner", "-d", "el_talenton_kairos_2026"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  el_talenton_php_fpm:
+    image: vota-kairos-app:20261223-3
+    pull_policy: never
+    restart: unless-stopped
+    depends_on:
+      database:
+        condition: service_healthy
+    environment:
+      APP_NAME: El Talentón 2026
+      APP_ENV: production
+      APP_DEBUG: "false"
+      APP_KEY: ${SERVICE_BASE64_APPKEY:?Configurar en el gestor de secretos}
+      APP_URL: https://votaeltalenton.com
+      APP_LOCALE: es
+      DB_CONNECTION: pgsql
+      DB_HOST: database
+      DB_PORT: "5432"
+      DB_DATABASE: el_talenton_kairos_2026
+      DB_USERNAME: vota_runtime
+      DB_PASSWORD: ${SERVICE_PASSWORD_RUNTIME:?Configurar en el gestor de secretos}
+      SESSION_DRIVER: database
+      SESSION_SECURE_COOKIE: "true"
+      CACHE_STORE: database
+      QUEUE_CONNECTION: database
+      FILESYSTEM_DISK: local
+      LOG_CHANNEL: stderr
+      MAIL_MAILER: array
+      VOTING_VERIFICATION_TRANSPORT: array
+      VOTING_IDENTITY_KEY: ${SERVICE_PASSWORD_VOTE:?Configurar en el gestor de secretos}
+      REGISTRATION_IDENTITY_KEY: ${SERVICE_PASSWORD_REGISTRATION:?Configurar en el gestor de secretos}
+      VOTA_RELEVO_DEMO: "false"
+      VOTA_ARCHIVE_CLOSED: "true"
+    healthcheck:
+      test: ["CMD", "php-fpm", "-t"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+
+  web:
+    image: vota-kairos-web:20261223-3
+    pull_policy: never
+    restart: unless-stopped
+    depends_on:
+      el_talenton_php_fpm:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1/up || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+
+volumes:
+  vota-pgdata:

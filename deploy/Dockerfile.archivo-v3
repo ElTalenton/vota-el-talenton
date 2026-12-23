@@ -1,0 +1,10 @@
+# Las imágenes :20261223-2 deben incorporar el mismo build público autorizado.
+ARG VOTA_APP_BASE=vota-kairos-app:20261223-2
+ARG VOTA_WEB_BASE=vota-kairos-web:20261223-2
+
+FROM ${VOTA_APP_BASE} AS app
+COPY app/ /var/www/html/app/
+COPY config/ /var/www/html/config/
+COPY resources/views/ /var/www/html/resources/views/
+
+FROM ${VOTA_WEB_BASE} AS web
